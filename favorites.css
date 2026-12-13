@@ -59,6 +59,8 @@
 }
 :root[data-lang="en"] .favs{transform:translateX(100%)}
 .favs.is-open{transform:translateX(0);visibility:visible}
+/* في الإنجليزي القايمة بتدخل من اليمين، فلازم قاعدة الفتح تغلب قاعدة الإغلاق */
+:root[data-lang="en"] .favs.is-open{transform:translateX(0)}
 
 .favs-head{
   display:flex;align-items:center;gap:10px;
