@@ -1093,6 +1093,13 @@
   function countText(n) { return n === 1 ? 'منتج واحد' : n + ' منتجات'; }
 
   /* كارت مضغوط للجريد جوه صفحة القسم */
+  /* زرار القلب اللي على كل كارت منتج (favorites.js هو اللي بيشغّله وبيحدّث حالته) */
+  function favHeartHtml(id) {
+    return '<button type="button" class="fav-btn" data-fav="' + esc(id) + '" aria-pressed="false"' +
+      ' aria-label="أضف للمفضلة" title="أضف للمفضلة" data-noi18n>' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.4 4.8 13.2a4.7 4.7 0 0 1 6.6-6.6l.6.6.6-.6a4.7 4.7 0 0 1 6.6 6.6Z"/></svg></button>';
+  }
+
   function gridCardHtml(p) {
     var photos = (p.photos || []).filter(Boolean);
     var main = photos[0] || '';
@@ -1105,6 +1112,8 @@
     h += '<div class="gcard-media">';
     if (hasDiscount) h += '<span class="badge">خصم <bdi dir="ltr">' + Math.round((1 - p.price / p.oldPrice) * 100) + '%</bdi></span>';
     if (out) h += '<span class="badge badge-out">خلص</span>';
+    /* قلب المفضلة: زرار لوحده فوق الصورة، مش بيمنع فتح صفحة المنتج ولا بيلمس «أضف للسلة» */
+    h += favHeartHtml(p.id);
     h += '<div class="gslides" data-slides="' + photos.length + '">';
     h += main ? '<img class="product-photo gslide is-on" src="' + esc(main) + '" alt="' + esc(p.name) + '">' : photoPlaceholderHtml('الصورة مش متاحة');
     if (photos.length > 1) {
@@ -1538,13 +1547,14 @@
       '<h2 class="sec-title"><span>وصل حديثًا</span></h2>' +
       '<div class="strip' + (newest.length === 1 ? ' strip-single' : '') + '">' + newest.map(function (p) {
         var photo = (p.photos || [])[0] || '';
-        return '<a class="scard" href="#/p/' + esc(p.id) + '">' +
+        return '<div class="scard-wrap">' +
+          '<a class="scard" href="#/p/' + esc(p.id) + '">' +
           '<span class="scard-media">' + (photo
             ? '<img src="' + esc(photo) + '" alt="' + esc(p.name) + '" loading="lazy">'
             : photoPlaceholderHtml('الصورة مش متاحة')) + '</span>' +
           '<span class="scard-body"><span class="scard-name">' + esc(p.name) + '</span>' +
           (typeof p.price === 'number' ? '<span class="scard-price">' + money(p.price) + '</span>' : '') +
-          '</span></a>';
+          '</span></a>' + favHeartHtml(p.id) + '</div>';
       }).join('') + '</div></div></section>';
   }
 
@@ -2032,6 +2042,9 @@
     } else renderHome();
     render();
   });
+
+  /* شيت «الطلب السريع» بيستخدمه جزء المفضلة كمان، عشان «أضف للسلة» يفضل بنفس المنطق */
+  window.M2K_QUICK_ADD = openQuickAdd;
 
   /* أدوات بيستخدمها جزء تتبع الطلب تحت */
   window.M2K_HELP = {
