@@ -429,6 +429,10 @@
   function codesEnabled() {
     return !!(window.M2K_FEATURES && window.M2K_FEATURES.codes);
   }
+  /* خانة الإيميل بتظهر بس لما السيرفر المنشور يعرف يبعت التأكيد */
+  function mailEnabled() {
+    return !!(window.M2K_FEATURES && window.M2K_FEATURES.customerMail);
+  }
   function discountAmount() {
     return applied && typeof applied.discount === 'number' ? applied.discount : 0;
   }
@@ -676,7 +680,7 @@
         '<p class="form-intro">بيانات التوصيل</p>' +
         field('name', 'الاسم بالكامل', 'text', customer.name, errors.name, 'مثال: أحمد محمد', 'autocomplete="name"') +
         field('phone', 'رقم الموبايل', 'tel', customer.phone, errors.phone, '01xxxxxxxxx', 'inputmode="numeric" autocomplete="tel"') +
-        field('email', 'الإيميل (اختياري) — عشان يوصلك تأكيد الطلب', 'email', customer.email, errors.email, 'name@example.com', 'inputmode="email" autocomplete="email" dir="ltr"') +
+        (mailEnabled() ? field('email', 'الإيميل (اختياري) — عشان يوصلك تأكيد الطلب', 'email', customer.email, errors.email, 'name@example.com', 'inputmode="email" autocomplete="email" dir="ltr"') : '') +
         '<div class="field' + (errors.gov ? ' is-invalid' : '') + '">' +
           '<label>انت فين؟</label>' +
           '<div class="zones">' +
