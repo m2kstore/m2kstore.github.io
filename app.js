@@ -347,6 +347,12 @@
   var doneMode = 'fallback';
   var orderNumber = '';
   var submitting = false;
+  var applied = null;      /* كود الخصم اللي اتطبق: {code, discount, subtotal} */
+  var checking = false;    /* بنتحقق من الكود دلوقتي */
+  var codeError = '';      /* رسالة الخطأ اللي راجعة من السيرفر */
+  var checkSeq = 0;
+  var lastOrder = null;    /* أرقام الطلب اللي رجعت من السيرفر */
+  var serverMessage = '';  /* رسالة السيرفر لو الطلب اترفض */
 
   function toast(msg) {
     if (!toastEl) return;
@@ -419,11 +425,24 @@
     return bandFee(g.band);
   }
   function currentShipFee() { return customer.gov ? shipFeeFor(customer.gov) : null; }
+  /* الخصم بيتحسب في السيرفر، والمتصفح بيعرض بس اللي رجع منه */
+  function codesEnabled() {
+    return !!(window.M2K_FEATURES && window.M2K_FEATURES.codes);
+  }
+  function discountAmount() {
+    return applied && typeof applied.discount === 'number' ? applied.discount : 0;
+  }
   function grandTotal() {
     var t = cartTotal();
     var f = currentShipFee();
     if (t === null || f === null) return null;
-    return t + f;
+    return Math.max(0, t - discountAmount() + f);
+  }
+  function clearCode() {
+    applied = null;
+    codeError = '';
+    checking = false;
+    checkSeq++;
   }
 
   function esc(v) {
@@ -484,6 +503,7 @@
     if (!/^01[0125][0-9]{8}$/.test(cleanPhone(data.phone))) e.phone = 'اكتب رقم موبايل مصري صح: 11 رقم بيبدأ بـ 01.';
     if (!data.gov || !govEntry(data.gov)) e.gov = 'اختار المحافظة عشان نحسب الشحن.';
     if (!data.address || data.address.trim().length < 10) e.address = 'اكتب العنوان بالتفصيل: الشارع ورقم العمارة.';
+    if (data.email && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(String(data.email).trim())) e.email = 'الإيميل مش مظبوط. صلحه أو سيب الخانة فاضية.';
     return e;
   }
 
@@ -512,6 +532,9 @@
     var fee = currentShipFee();
     var grand = grandTotal();
     lines.push((en ? 'Items: ' : 'المنتجات: ') + (total === null ? (en ? 'to be set on WhatsApp' : 'بيتحدد على واتساب') : money(total)));
+    if (discountAmount()) {
+      lines.push((en ? 'Discount ' : 'خصم كود ') + ((applied && applied.code) || '') + ': − ' + money(discountAmount()));
+    }
     lines.push((en ? 'Shipping (' : 'الشحن (') + (govName || (en ? 'not set yet' : 'لسه مش متحدد')) + '): ' + (fee === null ? (en ? 'to be set' : 'بيتحدد') : money(fee)));
     lines.push((en ? 'Total: ' : 'الإجمالي: ') + (grand === null ? (en ? 'to be set on WhatsApp' : 'بيتحدد على واتساب') : money(grand)));
     lines.push((en ? 'Name: ' : 'الاسم: ') + (customer.name || '').trim());
@@ -569,11 +592,37 @@
     body.innerHTML = html;
 
     var total = cartTotal();
+    var disc = discountAmount();
+    var codeHtml = '';
+    if (codesEnabled() && total !== null) {
+      codeHtml =
+        '<div class="code-box">' +
+          '<label class="code-label" for="f-code">كود الخصم</label>' +
+          '<div class="code-row">' +
+            '<input id="f-code" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(customer.code || '') + '" placeholder="اكتب الكود هنا">' +
+            '<button type="button" class="code-btn" id="apply-code"' + (checking ? ' disabled' : '') + '>' + (checking ? 'بنتحقق…' : 'تطبيق') + '</button>' +
+          '</div>' +
+          (applied
+            ? '<p class="code-line">✓ كود <b>' + esc(applied.code) + '</b> اتطبق — خصم ' + money(applied.discount) +
+              ' <button type="button" class="code-x" id="remove-code">شيله</button></p>'
+            : (codeError ? '<p class="code-err">' + esc(codeError) + '</p>' : '')) +
+        '</div>';
+    }
     foot.hidden = false;
-    foot.innerHTML =
-      '<p class="cart-total"><span>الإجمالي</span> <span>' + (total === null ? 'بيتحدد على واتساب' : money(total)) + '</span></p>' +
-      '<p class="cart-note">الشحن بيتحسب بعد ما تختار المحافظة في الخطوة الجاية.</p>' +
+    foot.innerHTML = codeHtml +
+      '<p class="cart-total"><span>الإجمالي</span> <span>' + (total === null ? 'بيتحدد على واتساب' : money(total - disc)) + '</span></p>' +
+      '<p class="cart-note">' + (disc ? 'بعد خصم ' + money(disc) + ' — الشحن بيتحسب بعد ما تختار المحافظة في الخطوة الجاية.' : 'الشحن بيتحسب بعد ما تختار المحافظة في الخطوة الجاية.') + '</p>' +
       '<button type="button" class="btn btn-red btn-block" id="to-details">كمّل الطلب</button>';
+
+    var codeInput = foot.querySelector('#f-code');
+    if (codeInput) {
+      codeInput.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var b = foot.querySelector('#apply-code');
+        if (b && !b.disabled) b.click();
+      });
+    }
   }
 
   function field(name, label, type, value, error, placeholder, extra) {
@@ -627,6 +676,7 @@
         '<p class="form-intro">بيانات التوصيل</p>' +
         field('name', 'الاسم بالكامل', 'text', customer.name, errors.name, 'مثال: أحمد محمد', 'autocomplete="name"') +
         field('phone', 'رقم الموبايل', 'tel', customer.phone, errors.phone, '01xxxxxxxxx', 'inputmode="numeric" autocomplete="tel"') +
+        field('email', 'الإيميل (اختياري) — عشان يوصلك تأكيد الطلب', 'email', customer.email, errors.email, 'name@example.com', 'inputmode="email" autocomplete="email" dir="ltr"') +
         '<div class="field' + (errors.gov ? ' is-invalid' : '') + '">' +
           '<label>انت فين؟</label>' +
           '<div class="zones">' +
@@ -703,6 +753,7 @@
     body.innerHTML =
       '<div class="sum-block">' + rows +
         '<div class="sum-row"><span>المنتجات</span><span>' + (total === null ? 'بيتحدد على واتساب' : money(total)) + '</span></div>' +
+        (discountAmount() ? '<div class="sum-row sum-discount"><span>خصم كود ' + esc((applied && applied.code) || '') + '</span><span>− ' + money(discountAmount()) + '</span></div>' : '') +
         '<div class="sum-row"><span>الشحن' + (customer.gov ? ' — ' + esc(customer.gov) : '') + '</span><span>' + (fee === null ? 'بيتحدد' : money(fee)) + '</span></div>' +
         '<div class="sum-row sum-total"><span>الإجمالي</span><span>' + (grand === null ? 'بيتحدد على واتساب' : money(grand)) + '</span></div>' +
       '</div>' +
@@ -710,6 +761,7 @@
         '<p class="sum-title">التوصيل</p>' +
         '<p class="sum-line">' + esc((customer.name || '').trim()) + '</p>' +
         '<p class="sum-line"><bdi>' + esc(cleanPhone(customer.phone)) + '</bdi></p>' +
+        (customer.email && customer.email.trim() ? '<p class="sum-line" dir="ltr">' + esc(customer.email.trim()) + '</p>' : '') +
         '<p class="sum-line">' + esc((customer.gov || '').trim()) + '</p>' +
         '<p class="sum-line">' + esc((customer.address || '').trim()) + '</p>' +
         (customer.notes && customer.notes.trim() ? '<p class="sum-line sum-note">ملاحظات: ' + esc(customer.notes.trim()) + '</p>' : '') +
@@ -735,11 +787,12 @@
       text = orderNumber
         ? 'احتفظ برقم طلبك، وتقدر تتابع حالته في أي وقت.'
         : 'استلمنا طلبك وهنتواصل معاك على نفس الرقم لتأكيد التوصيل والدفع.';
+      if (lastOrder && lastOrder.emailSent) text += ' بعتنا تأكيد الطلب على إيميلك.';
       hint = '';
       actions = '<button type="button" class="btn btn-ghost-dark btn-block" id="done-close">تم</button>';
     } else if (doneMode === 'error') {
       title = 'الطلب مابعتش';
-      text = 'حصلت مشكلة في الإرسال. ابعت الطلب على واتساب من الزرار اللي تحت وهنأكده معاك.';
+      text = serverMessage || 'حصلت مشكلة في الإرسال. ابعت الطلب على واتساب من الزرار اللي تحت وهنأكده معاك.';
       hint = '';
       actions = '<a class="btn btn-red btn-block" href="' + waHref + '" target="_blank" rel="noopener">ابعت الطلب على واتساب</a>' +
         '<button type="button" class="btn btn-ghost-dark btn-block" id="done-close">اقفل</button>';
@@ -762,6 +815,8 @@
         ? '<div class="ord-done">' +
             '<p class="od-label">رقم طلبك</p>' +
             '<p class="od-id" dir="ltr">' + esc(orderNumber) + '</p>' +
+            (lastOrder && lastOrder.discount ? '<p class="od-line">كود <b>' + esc(lastOrder.code) + '</b> — خصم ' + money(lastOrder.discount) + '</p>' : '') +
+            (lastOrder && typeof lastOrder.grand === 'number' ? '<p class="od-line">الإجمالي بعد الخصم والشحن: <b>' + money(lastOrder.grand) + '</b></p>' : '') +
             '<a class="btn btn-red btn-block" id="done-track" href="#/track?o=' +
               encodeURIComponent(orderNumber) + '&p=' + encodeURIComponent(cleanPhone(customer.phone)) +
               '">تابع طلبك</a>' +
@@ -769,6 +824,42 @@
         : '');
     foot.hidden = false;
     foot.innerHTML = actions;
+  }
+
+  /* بنسأل السيرفر عن الكود قبل ما نعرض أي خصم — الحساب مش في المتصفح */
+  function checkCode(code) {
+    var subtotal = cartTotal();
+    if (!orderEndpoint() || subtotal === null) return;
+    var seq = ++checkSeq;
+    checking = true;
+    codeError = '';
+    render();
+    fetch(orderEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'code_check', code: code, subtotal: subtotal, t: Date.now() })
+    }).then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (seq !== checkSeq) return;
+        checking = false;
+        if (res && res.ok === true && typeof res.discount === 'number') {
+          applied = { code: res.code || code, discount: res.discount, subtotal: subtotal };
+          customer.code = applied.code;
+          writeJSON(CUST_KEY, customer);
+          codeError = '';
+        } else {
+          applied = null;
+          codeError = (res && res.message) || 'الكود ده مش شغال دلوقتي. جرّب تاني أو كمّل من غير كود.';
+        }
+        render();
+      })
+      .catch(function () {
+        if (seq !== checkSeq) return;
+        checking = false;
+        applied = null;
+        codeError = 'مش عارف أتحقق من الكود دلوقتي. جرّب تاني.';
+        render();
+      });
   }
 
   function submitOrder(endpoint) {
@@ -781,6 +872,8 @@
       city: customer.gov || '',
       address: (customer.address || '').trim(),
       notes: (customer.notes || '').trim(),
+      email: (customer.email || '').trim(),
+      code: (customer.code || '').trim(),
       total: cartTotal(),
       shipping: currentShipFee(),
       items: cart.map(function (it) {
@@ -802,10 +895,20 @@
       body: JSON.stringify(payload)
     }).then(function (r) { return r.json(); })
       .then(function (res) {
-        if (res && res.ok === true) return { ok: true, id: String(res.id || '') };
-        return { ok: false };
+        if (res && res.ok === true) {
+          return {
+            ok: true,
+            id: String(res.id || ''),
+            subtotal: typeof res.subtotal === 'number' ? res.subtotal : null,
+            discount: typeof res.discount === 'number' ? res.discount : 0,
+            code: String(res.code || ''),
+            grand: typeof res.grand === 'number' ? res.grand : null,
+            emailSent: !!(customer.email && customer.email.trim())
+          };
+        }
+        return { ok: false, message: (res && res.message) ? String(res.message) : '' };
       })
-      .catch(function () { return { ok: false }; });
+      .catch(function () { return { ok: false, message: '' }; });
   }
 
   function render() {
@@ -818,6 +921,15 @@
     }
     if (!cart.length && step !== STEP.DONE) step = STEP.CART;
     body.classList.toggle('is-center', step === STEP.DONE && doneMode === 'sent' && !!orderNumber);
+    if (step === STEP.CART && codesEnabled() && cartTotal() !== null && !checking) {
+      var stale = applied && applied.subtotal !== cartTotal();
+      var retry = !applied && !codeError && !!customer.code;
+      if (stale || retry) {
+        var code = (applied && applied.code) || customer.code;
+        applied = null;
+        setTimeout(function () { checkCode(code); }, 0);
+      }
+    }
     if (step === STEP.CART) renderCartStep();
     else if (step === STEP.DETAILS) renderDetailsStep();
     else if (step === STEP.CONFIRM) renderConfirmStep();
@@ -834,10 +946,12 @@
     customer = {
       name: get('name'),
       phone: get('phone'),
+      email: get('email'),
       gov: customer.gov || '',
       zone: customer.zone || '',
       address: get('address'),
-      notes: get('notes')
+      notes: get('notes'),
+      code: customer.code || ''
     };
     writeJSON(CUST_KEY, customer);
     return customer;
@@ -845,8 +959,26 @@
 
   if (drawer) {
     drawer.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-act], [data-cart-close], #to-details, #back-to-cart, #to-confirm, #edit-details, #back-to-details, #done-close, #done-track, #cart-confirm');
+      var btn = e.target.closest('[data-act], [data-cart-close], #to-details, #back-to-cart, #to-confirm, #edit-details, #back-to-details, #done-close, #done-track, #cart-confirm, #apply-code, #remove-code');
       if (!btn) return;
+
+      if (btn.id === 'apply-code') {
+        var codeInput = document.getElementById('f-code');
+        customer.code = String((codeInput && codeInput.value) || '').trim();
+        writeJSON(CUST_KEY, customer);
+        applied = null;
+        codeError = '';
+        if (!customer.code) { render(); return; }
+        checkCode(customer.code);
+        return;
+      }
+      if (btn.id === 'remove-code') {
+        customer.code = '';
+        writeJSON(CUST_KEY, customer);
+        clearCode();
+        render();
+        return;
+      }
 
       if (btn.id === 'cart-confirm') {
         // قفل ضد الضغط مرتين: الطلب بيتبعت مرة واحدة بس حتى لو حد دوس كذا مرة
@@ -872,6 +1004,14 @@
           submitting = false;
           doneMode = res && res.ok ? 'sent' : 'error';
           orderNumber = res && res.ok ? res.id : '';
+          lastOrder = res && res.ok ? res : null;
+          serverMessage = res && !res.ok && res.message ? res.message : '';
+          if (res && res.ok) {
+            /* الكود خلص دوره: الطلب اتسجل بالخصم، والسلة بتتفضى لما يقفل */
+            customer.code = '';
+            writeJSON(CUST_KEY, customer);
+            clearCode();
+          }
           step = STEP.DONE;
           render();
         });

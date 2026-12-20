@@ -86,7 +86,7 @@ window.M2K_PRODUCTS = {
       });
     }
     var shipping = (data.shipping && Array.isArray(data.shipping.governorates) && data.shipping.governorates.length) ? data.shipping : null;
-    return { map: map, list: list, cats: cats, shipping: shipping };
+    return { map: map, list: list, cats: cats, shipping: shipping, features: (data && data.features) || null };
   }
 
   /* بصمة الكتالوج: لو اتغيرت يبقى في حاجة جديدة تستاهل إن الشاشة تتحدّث */
@@ -108,6 +108,8 @@ window.M2K_PRODUCTS = {
     window.M2K_CATALOG = c.list;
     if (c.cats.length) window.M2K_CATEGORIES = c.cats;
     if (c.shipping) window.M2K_SHIPPING = c.shipping;
+    /* capabilities اللي السيرفر بيقول إنها شغالة (زي أكواد الخصم) */
+    if (c.features) window.M2K_FEATURES = c.features;
   }
 
   function retryFirst() {

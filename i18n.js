@@ -22,6 +22,17 @@
     'الطلب على واتساب': 'Order on WhatsApp',
     'فودافون كاش · إنستاباي · كاش عند الاستلام': 'Vodafone Cash · InstaPay · Cash on delivery',
 
+    /* كود الخصم وتأكيد الطلب */
+    'كود الخصم': 'Discount code',
+    'اكتب الكود هنا': 'Enter code',
+    'تطبيق': 'Apply',
+    'بنتحقق…': 'Checking…',
+    'شيله': 'Remove',
+    'الإيميل (اختياري) — عشان يوصلك تأكيد الطلب': 'Email (optional) — for your order confirmation',
+    'الإيميل مش مظبوط. صلحه أو سيب الخانة فاضية.': 'That email does not look right. Fix it or leave the field empty.',
+    'بيتحدد على واتساب': 'To be set on WhatsApp',
+    'شحن': 'Shipping',
+
     /* الهيدر والفوتر */
     'الأقسام': 'Categories',
     'إزاي تطلب': 'How to order',
